@@ -78,7 +78,7 @@ Unit tests: 15/15 (`test_checker` 8 + `test_scanner` 7), no pytest.
 
 ## Cannot do yet
 
-No boundary-test generation (Day 5–7); Python-only deep analysis
+Boundary-test generation landed Day 5–7 (`BOUNDARY.md`); Python-only deep analysis
 (non-Python changes are must-confirm, never silently passed);
 attribute calls on non-internal objects are suppressed, not resolved
 (888 of the WORKTREE suppressions — the honest cost of silence);
