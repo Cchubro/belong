@@ -1,0 +1,16 @@
+#!/usr/bin/env python3
+"""belong — does this code belong in this project?
+
+CLI entry point. Day 1-2 scope: `belong scan <repo-path>`,
+`belong exists <knowledge.json> <symbol>...`,
+`belong verify <knowledge.json> <repo-path>`.
+Implementation lives in scanner.py (same directory).
+"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from scanner import main
+
+if __name__ == "__main__":
+    raise SystemExit(main())
