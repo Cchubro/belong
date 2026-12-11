@@ -34,6 +34,14 @@ Flags (mechanical only, precision over coverage):
 - idiom_break: an added bare `except:` when specific-except dominates
   at >= 90%.
 
+Boundary claims (boundary.py, Day 5-7) are a section of the same
+bundle: changed functions are probed at empty/None/zero/negative/large
+and at off-by-one edges from comparisons in the hunk, executed in
+isolation. Proven boundary claims count toward completeness; unproven
+ones (cannot run, or a generic boundary crash with no guard stating
+intent) become must-confirm points and are never flags. Only an
+explicit guard contradicted by execution is a boundary_violation flag.
+
 Risk score derives from bundle completeness only:
     completeness = proven / (proven + flags + unproven)
     risk = 1 - completeness
@@ -61,6 +69,7 @@ import sys
 import time
 from pathlib import Path
 
+import boundary
 import scanner
 
 VERSION = "0.1.0"
@@ -310,7 +319,7 @@ def reaches(graph, src, dst, banned_edge=None):
 
 # ---------- the check ----------
 
-def check(repo, spec, knowledge=None):
+def check(repo, spec, knowledge=None, run_boundary=True):
     t0 = time.perf_counter()
     repo = Path(repo).expanduser().resolve()
     supplied = knowledge is not None
@@ -327,6 +336,7 @@ def check(repo, spec, knowledge=None):
         return _graph_cache[0]
 
     flags, suppressed = [], collections.Counter()
+    boundary_files = []
     proven = 0
     unproven = []  # must-confirm candidates (mechanical, not flags)
 
@@ -358,6 +368,8 @@ def check(repo, spec, knowledge=None):
             unproven.append(f"{rel}: post-image does not parse ({e.msg} line {e.lineno})")
             continue
         added = set(fd.added)
+        if scanner.classify(Path(rel).parts, Path(rel).name) == "source":
+            boundary_files.append((rel, text, added))
         top_level_ids = {id(n) for n in tree.body}
         bound = bound_names(tree)
         bindings = {}  # local name -> (module_stem, original or None)
@@ -609,8 +621,22 @@ def check(repo, spec, knowledge=None):
                     else:
                         suppressed["attribute_call_unresolved_module"] += 1
 
+    if run_boundary:
+        bnd = boundary.analyze(boundary_files)
+    else:
+        bnd = {"version": boundary.VERSION, "summary": "boundary probing disabled",
+               "functions": [], "proven_claims": 0, "unproven_claims": 0,
+               "flags": [], "must_confirm": [],
+               "suppressed": {"count": 0, "by_gate": {}}, "seconds": 0,
+               "method": "disabled by --no-boundary"}
+    flags.extend(bnd["flags"])
+    proven += bnd["proven_claims"]
+    suppressed.update(bnd["suppressed"]["by_gate"])
+    unproven_claims = len(unproven) + bnd["unproven_claims"]
+    unproven = unproven + bnd["must_confirm"]
+
     elapsed = time.perf_counter() - t0
-    unproven_n = len(unproven)
+    unproven_n = unproven_claims
     denom = proven + len(flags) + unproven_n
     completeness = proven / denom if (proven + len(flags)) else None
     summary = (f"nothing proven wrong, {proven} claims proven"
@@ -635,8 +661,10 @@ def check(repo, spec, knowledge=None):
                             "derived from bundle completeness, no separate model"
                             + ("" if completeness is not None else
                                "; undefined here: no mechanically checkable claims in diff")},
+        "boundary": {k: v for k, v in bnd.items()
+                     if k not in ("flags", "must_confirm")},
         "must_confirm": unproven[:5],
-        "must_confirm_total": unproven_n,
+        "must_confirm_total": len(unproven),
         "ledger_basis": f"{len(ledger.claims)} proven claims, {len(ledger.symbols)} "
                         f"indexed symbols from the current tree scan"
                         + (" (supplied knowledge file)" if supplied else ""),
@@ -662,6 +690,20 @@ def render_md(b):
             L.append(f"- ledger commit `{ent['commit']}` {ent['date']} {ent['subject']} ({ent['file']})")
         L.append(f"- verdict: **{c['verdict']['status']}** — {c['verdict']['basis']}")
         L.append("")
+    bnd = b.get("boundary")
+    if bnd:
+        L.append("## Boundary claims (changed functions, executed)")
+        L.append(f"- {bnd['summary']} · {bnd['seconds']}s · {bnd['method']}")
+        for fn in bnd["functions"]:
+            L.append(f"### {fn['function']}() — {fn['file']}:{fn['line']} "
+                     f"({fn['proven']} proven, {fn['unproven']} unproven)")
+            if "baseline" in fn:
+                L.append(f"- baseline `{fn['baseline']['call']}` "
+                         f"{fn['baseline']['outcome']}")
+            for c in fn["claims"]:
+                L.append(f"- [{c['verdict']['status']}] {c['claim']}")
+                L.append(f"  - basis: {c['verdict']['basis']}")
+        L.append("")
     if b["must_confirm"]:
         L.append(f"## Must-confirm (unproven, {b['must_confirm_total']} total, showing "
                  f"{len(b['must_confirm'])})")
@@ -677,11 +719,14 @@ def main(argv=None):
     ap.add_argument("--knowledge", help="reuse a scanner knowledge JSON instead of scanning")
     ap.add_argument("--out", help="write bundle JSON here")
     ap.add_argument("--md", help="write markdown view here")
+    ap.add_argument("--no-boundary", action="store_true",
+                    help="skip boundary-test generation for changed hunks")
     args = ap.parse_args(argv)
     knowledge = None
     if args.knowledge:
         knowledge = json.loads(Path(args.knowledge).read_text())
-    b = check(args.repo, args.diff, knowledge)
+    b = check(args.repo, args.diff, knowledge,
+              run_boundary=not args.no_boundary)
     if args.out:
         Path(args.out).write_text(json.dumps(b, indent=1, ensure_ascii=False))
         print(f"wrote {args.out}")
