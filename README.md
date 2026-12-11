@@ -12,6 +12,24 @@ opinions. Opinions don't create trust. Evidence does.
 review like another model with taste. Every flag it raises carries mechanical
 proof, or it doesn't exist.
 
+## The mechanism
+
+Code should ship with its own proof. The reviewer doesn't read the code;
+the reviewer verifies the proof attached to it — the way a node verifies a
+block's proof-of-work instead of trusting the miner.
+
+- **The proof bundle is the protocol.** Every check outputs
+  claim → evidence → verdict, re-runnable by anyone in seconds. Generation
+  is already free; verification has to approach free too, or the tax grows
+  forever.
+- **Project history is the ledger.** How this project writes code is recorded
+  in its history. New code inconsistent with the ledger is mechanically
+  detectable, like a double-spend against the chain. "Belongs or not" is
+  ledger consistency, not taste.
+- **Silence is scarcity.** The tool speaks only when it can prove; otherwise
+  it is silent. Three evidence-backed flags beat fifty comments, and
+  reviewers learn to trust the three. That is how the tax falls.
+
 ## What it checks
 
 Point it at a repo and a diff. You get exactly three things:
