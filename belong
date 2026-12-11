@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """belong — does this code belong in this project?
 
-CLI entry point. Day 1-2 scope: `belong scan <repo-path>`,
+CLI entry point: `belong scan <repo-path>`,
 `belong exists <knowledge.json> <symbol>...`,
-`belong verify <knowledge.json> <repo-path>`.
-Implementation lives in scanner.py (same directory).
+`belong verify <knowledge.json> <repo-path>`,
+`belong check <repo-path> <diff-or-ref-range>`.
+Implementation lives in scanner.py + checker.py (same directory).
 """
 import os
 import sys
