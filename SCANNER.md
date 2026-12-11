@@ -94,7 +94,7 @@ Artifacts: `knowledge-tools.json`, `knowledge-tools.md`.
 
 ## Cannot do yet
 
-No diff checking/flags (Day 3–4), no boundary tests/risk score (Day 5–7);
+Diff checking landed Day 3–4 (`CHECKER.md`), boundary tests + risk score Day 5–7 (`BOUNDARY.md`);
 Python-only deep analysis; dynamic imports/re-exports unresolved (false
 negatives, never false claims); git decision commits are keyword matches;
 naming is statistical, not semantic.
