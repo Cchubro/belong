@@ -62,10 +62,10 @@ is on the record.
 
 Building in public, starting 2026-12-11. CLI first.
 
-- [ ] Repo scanner: extract conventions from code + git history into a
+- [x] Repo scanner: extract conventions from code + git history into a
       queryable knowledge layer, every convention cited `file:line`
-- [ ] Diff checker: convention violations + invented-function detection
-- [ ] Boundary-test generation + runner, risk score, must-confirm output
+- [x] Diff checker: convention violations + invented-function detection
+- [x] Boundary-test generation + runner, risk score, must-confirm output
 
 ## Why
 
