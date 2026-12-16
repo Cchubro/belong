@@ -1,6 +1,6 @@
 # belong — Day 5–7: boundary-test generation (run instructions + proof)
 
-Spec: `SPEC.md`. Scanner: `SCANNER.md`. Checker: `CHECKER.md`. Rule:
+Scanner: `SCANNER.md`. Checker: `CHECKER.md`. Rule:
 **code ships with its own proof** — boundary claims are a section of
 the same proof bundle (`belong/proof-bundle/v1`, kind=check), in
 claim → evidence → verdict form, re-runnable by re-running the check.
@@ -10,8 +10,8 @@ A generated test that cannot run is **unproven, never a flag**.
 
 ```bash
 ./belong check <repo-path> <diff-or-ref-range> [--knowledge knowledge.json] \
-    [--out bundle.json] [--md bundle.md] [--no-boundary]
-python3 -m unittest test_boundary test_checker test_scanner -v
+    [--out bundle.json] [--md bundle.md] [--packet packet.json] [--no-boundary]
+python3 -m unittest test_scanner test_checker test_boundary test_packet -v
 ```
 
 Boundary probing is on by default inside `belong check`;
