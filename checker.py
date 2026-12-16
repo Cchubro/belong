@@ -49,9 +49,16 @@ No separate model. Must-confirm points (<= 5) are the unproven items:
 changed files this checker cannot mechanically verify (non-Python,
 unparseable post-image, dynamic dispatch). They are not flags.
 
+With --packet, the bundle is sealed into a proof packet
+(belong/proof-packet/v1, packet.py): the exact diff text, head ref,
+and ledger used are embedded and digest-sealed, so a reviewer can
+re-run the whole check from the packet alone (`belong verify
+packet.json <repo>`) instead of trusting this output. A bare bundle
+is flags + evidence; the packet is the proof.
+
 Usage:
     belong check <repo-path> <diff-or-ref-range> [--knowledge k.json]
-                 [--out bundle.json] [--md bundle.md]
+                 [--out bundle.json] [--md bundle.md] [--packet packet.json]
     diff-or-ref-range: a .diff/.patch file, '-' for stdin, a git ref
     (that commit vs its parent), A..B / A...B, WORKTREE (git diff
     HEAD), or STAGED. Exit 0 = silence, 1 = proven flags, 2 = usage.
@@ -70,9 +77,10 @@ import time
 from pathlib import Path
 
 import boundary
+import packet
 import scanner
 
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 FLAG_SHARE_BAR = 0.90
 PRIMITIVE_ROOTS = ("subprocess", "os", "shutil", "urllib", "requests")
 BUILTINS = set(dir(builtins))
@@ -319,7 +327,33 @@ def reaches(graph, src, dst, banned_edge=None):
 
 # ---------- the check ----------
 
-def check(repo, spec, knowledge=None, run_boundary=True):
+def check(repo, spec, knowledge=None, run_boundary=True, _diff=None):
+    """Check a diff against the ledger; returns the proof bundle.
+    _diff=(diff_text, head_ref, desc) injects an already-acquired
+    diff — the proof-packet re-run path, where the diff comes from
+    the packet's embedded inputs, not from the repo."""
+    bundle, _, _, _ = _check(repo, spec, knowledge, run_boundary, _diff)
+    return bundle
+
+
+def check_packet(repo, spec, knowledge=None, run_boundary=True):
+    """Check, then seal bundle + exact inputs into a proof packet."""
+    bundle, diff_text, head_ref, knowledge = _check(
+        repo, spec, knowledge, run_boundary, None)
+    import hashlib
+    inputs = {
+        "kind": "check",
+        "diff_spec": spec,
+        "diff_text": diff_text,
+        "diff_sha256": hashlib.sha256(diff_text.encode()).hexdigest(),
+        "head_ref": head_ref,
+        "boundary": run_boundary,
+        "knowledge": knowledge,
+    }
+    return packet.build_packet(bundle, inputs)
+
+
+def _check(repo, spec, knowledge, run_boundary, _diff):
     t0 = time.perf_counter()
     repo = Path(repo).expanduser().resolve()
     supplied = knowledge is not None
@@ -327,7 +361,10 @@ def check(repo, spec, knowledge=None, run_boundary=True):
         knowledge = scanner.scan(repo)
     ledger = Ledger(knowledge)
     _, prefix = repo_prefix(repo)
-    diff_text, head_ref, desc = acquire_diff(repo, spec)
+    if _diff is not None:
+        diff_text, head_ref, desc = _diff
+    else:
+        diff_text, head_ref, desc = acquire_diff(repo, spec)
     fds = parse_diff(diff_text, prefix)
     _graph_cache = []
     def graph_parts():
@@ -642,15 +679,25 @@ def check(repo, spec, knowledge=None, run_boundary=True):
     summary = (f"nothing proven wrong, {proven} claims proven"
                if not flags else
                f"{len(flags)} proven violation(s), {proven} claims proven")
-    return {
+    import hashlib
+    bundle = {
         "schema": "belong/proof-bundle/v1",
         "kind": "check",
         "checker_version": VERSION,
         "root": str(repo),
         "diff": desc,
+        "inputs": {"diff_spec": spec,
+                   "diff_sha256": hashlib.sha256(
+                       diff_text.encode()).hexdigest(),
+                   "head_ref": head_ref,
+                   "boundary": run_boundary,
+                   "note": "the proof packet (--packet) embeds the "
+                           "diff text and ledger themselves; this "
+                           "bundle records only their identity"},
         "summary": summary,
         "claims": flags,
         "proven_claims": proven,
+        "unproven_claims": unproven_n,
         "suppressed": {"count": sum(suppressed.values()),
                        "by_gate": dict(suppressed),
                        "note": "candidates below the evidence bar are not emitted; "
@@ -670,6 +717,7 @@ def check(repo, spec, knowledge=None, run_boundary=True):
                         + (" (supplied knowledge file)" if supplied else ""),
         "check_seconds": round(elapsed, 3),
     }
+    return bundle, diff_text, head_ref, knowledge
 
 
 def render_md(b):
@@ -721,19 +769,32 @@ def main(argv=None):
     ap.add_argument("--md", help="write markdown view here")
     ap.add_argument("--no-boundary", action="store_true",
                     help="skip boundary-test generation for changed hunks")
+    ap.add_argument("--packet", help="write the proof packet here: bundle "
+                    "+ embedded diff/ledger, digest-sealed, re-runnable "
+                    "with `belong verify <packet> <repo>`")
     args = ap.parse_args(argv)
     knowledge = None
     if args.knowledge:
         knowledge = json.loads(Path(args.knowledge).read_text())
-    b = check(args.repo, args.diff, knowledge,
-              run_boundary=not args.no_boundary)
+    if args.packet:
+        p = check_packet(args.repo, args.diff, knowledge,
+                         run_boundary=not args.no_boundary)
+        b = p["bundle"]
+        Path(args.packet).write_text(
+            json.dumps(p, indent=1, ensure_ascii=False))
+        print(f"wrote {args.packet} (proof packet, digest "
+              f"{p['digest'][:16]}…; verify with: belong verify "
+              f"{args.packet} {args.repo})")
+    else:
+        b = check(args.repo, args.diff, knowledge,
+                  run_boundary=not args.no_boundary)
     if args.out:
         Path(args.out).write_text(json.dumps(b, indent=1, ensure_ascii=False))
         print(f"wrote {args.out}")
     if args.md:
         Path(args.md).write_text(render_md(b))
         print(f"wrote {args.md}")
-    if not args.out and not args.md:
+    if not args.out and not args.md and not args.packet:
         print(render_md(b))
     else:
         print(f"{b['summary']} · suppressed={b['suppressed']['count']} "
