@@ -8,14 +8,20 @@ confirm in seconds. A claim with no citation is not emitted.
 
 Usage:
     python3 scanner.py scan <repo-path> [--out knowledge.json] [--md knowledge.md]
+                                        [--packet packet.json]
     python3 scanner.py exists <knowledge.json> <symbol> [symbol...]
-    python3 scanner.py verify <knowledge.json> <repo-path> [--sample N]
+    python3 scanner.py check <repo-path> <diff-or-ref-range> [--packet packet.json]
+    python3 scanner.py verify <packet-or-bundle-or-knowledge.json> <repo-path>
+                              [--sample N] [--no-rerun]
 
 Output is a proof bundle (protocol, changes rarely): every emitted
-item is claim -> evidence -> verdict, re-runnable in seconds. JSON is
-the bundle (Day 3-4 queries it mechanically); markdown renders the
-same bundle for humans. Silence is scarcity: candidates below the
-evidence bar are NOT emitted; only their count is reported.
+item is claim -> evidence -> verdict. With --packet the bundle is
+sealed with its exact inputs into a proof packet (packet.py) that a
+reviewer re-runs to verify — digest, every citation, consistency,
+and full re-execution from the embedded inputs — instead of trusting
+the output. JSON is the bundle; markdown renders the same bundle for
+humans. Silence is scarcity: candidates below the evidence bar are
+NOT emitted; only their count is reported.
 
 Stdlib only. Python files get deep AST analysis; other languages are
 inventoried (counted) but not convention-mined in v0 — stated in output.
@@ -31,7 +37,7 @@ import sys
 import time
 from pathlib import Path
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 SKIP_DIRS = {
     ".git", "__pycache__", "node_modules", "target", "dist", "build",
     ".venv", "venv", ".tox", ".mypy_cache", ".pytest_cache", "vendor",
@@ -748,13 +754,29 @@ def main(argv=None):
     s.add_argument("repo")
     s.add_argument("--out", help="write knowledge JSON here (default: stdout summary only)")
     s.add_argument("--md", help="write markdown view here")
+    s.add_argument("--packet", help="write the proof packet here (bundle "
+                   "sealed with its inputs, re-runnable with belong verify)")
     e = sub.add_parser("exists")
     e.add_argument("knowledge")
     e.add_argument("symbols", nargs="+")
-    v = sub.add_parser("verify")
+    c = sub.add_parser("check", help="check a diff against the ledger (checker.py)")
+    c.add_argument("repo")
+    c.add_argument("diff")
+    c.add_argument("--knowledge")
+    c.add_argument("--out")
+    c.add_argument("--md")
+    c.add_argument("--packet")
+    c.add_argument("--no-boundary", action="store_true")
+    v = sub.add_parser("verify", help="verify a proof packet (digest + "
+                       "every citation + consistency + re-run), a bare "
+                       "check bundle, or a scan knowledge file")
     v.add_argument("knowledge")
     v.add_argument("repo")
-    v.add_argument("--sample", type=int, default=60)
+    v.add_argument("--sample", type=int, default=60,
+                   help="scan knowledge only: citation sample size "
+                        "(packets and bundles always check every citation)")
+    v.add_argument("--no-rerun", action="store_true",
+                   help="packet only: skip re-execution from embedded inputs")
     args = ap.parse_args(argv)
     if args.cmd == "scan":
         k = scan(args.repo)
@@ -764,7 +786,15 @@ def main(argv=None):
         if args.md:
             Path(args.md).write_text(render_md(k))
             print(f"wrote {args.md}")
-        if not args.out and not args.md:
+        if args.packet:
+            import packet
+            p = packet.build_packet(k, {"kind": "scan"})
+            Path(args.packet).write_text(
+                json.dumps(p, indent=1, ensure_ascii=False))
+            print(f"wrote {args.packet} (proof packet, digest "
+                  f"{p['digest'][:16]}…; verify with: belong verify "
+                  f"{args.packet} {args.repo})")
+        if not args.out and not args.md and not args.packet:
             print(render_md(k))
         else:
             print(f"files={k['inventory']['files_total']} python={k['inventory']['python_files']} "
@@ -772,9 +802,29 @@ def main(argv=None):
                   f"suppressed={k['suppressed']['count']} {k['suppressed']['by_gate']} "
                   f"excluded={k['inventory']['excluded_nested_repos']}")
         return 0
+    if args.cmd == "check":
+        import checker
+        argv = [args.repo, args.diff]
+        for opt in ("knowledge", "out", "md", "packet"):
+            if getattr(args, opt):
+                argv += [f"--{opt}", getattr(args, opt)]
+        if args.no_boundary:
+            argv.append("--no-boundary")
+        return checker.main(argv)
     if args.cmd == "exists":
         return cmd_exists(args.knowledge, args.symbols)
     if args.cmd == "verify":
+        obj = json.loads(Path(args.knowledge).read_text())
+        import packet
+        if packet.is_packet(obj):
+            ok, lines = packet.verify_packet(
+                obj, args.repo, rerun=not args.no_rerun)
+            print("\n".join(lines))
+            return 0 if ok else 1
+        if obj.get("kind") == "check":
+            ok, lines = packet.verify_bundle(obj, args.repo)
+            print("\n".join(lines))
+            return 0 if ok else 1
         return cmd_verify(args.knowledge, args.repo, args.sample)
     return 2
 
