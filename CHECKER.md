@@ -1,16 +1,19 @@
 # belong — Day 3–4: diff checker (run instructions + proof)
 
-Spec: `SPEC.md`. Scanner: `SCANNER.md`. Rule: **code ships with its own
-proof** — every flag is claim → evidence → verdict with evidence on both
-sides (diff hunk file:line + ledger file:line/commit). No evidence, no
-flag; candidates below the bar are suppressed and only counted. Silence
-is a complete output: "nothing proven wrong, N claims proven".
+Scanner: `SCANNER.md`. Boundary tests: `BOUNDARY.md`. Rule: **code
+ships with its own proof** — every flag is claim → evidence → verdict
+with evidence on both sides (diff hunk file:line + ledger
+file:line/commit). No evidence, no flag; candidates below the bar are
+suppressed and only counted. Silence is a complete output: "nothing
+proven wrong, N claims proven".
 
 ## Run
 
 ```bash
-./belong check <repo-path> <diff-or-ref-range> [--knowledge knowledge.json] [--out bundle.json] [--md bundle.md]
-python3 -m unittest test_checker test_scanner -v
+./belong check <repo-path> <diff-or-ref-range> [--knowledge knowledge.json] \
+    [--out bundle.json] [--md bundle.md] [--packet packet.json] [--no-boundary]
+./belong verify packet.json <repo-path>   # re-run the packet; exit 0 = holds
+python3 -m unittest test_scanner test_checker test_boundary test_packet -v
 ```
 
 `diff-or-ref-range`: a `.diff`/`.patch` file, `-` (stdin), a git ref
@@ -18,6 +21,47 @@ python3 -m unittest test_checker test_scanner -v
 HEAD), or `STAGED`. Exit 0 = silence, 1 = proven flags, 2 = usage.
 Stdlib only (Python 3.12). `checker.py` is the implementation; without
 `--knowledge` it scans the repo first. Read-only on the repo.
+
+## The proof packet
+
+A bare bundle is flags + evidence: the reviewer still trusts that the
+tool ran on the diff it claims, against the ledger it claims, and that
+nobody edited the verdicts. `--packet` seals the bundle
+(`belong/proof-bundle/v1`) together with its exact inputs — the diff
+text and its sha256, the head ref, and the ledger used — into a proof
+packet (`belong/proof-packet/v1`, `packet.py`) under a sha256 digest
+over the canonical JSON. `belong verify packet.json <repo>` then
+re-derives, without trusting the packet:
+
+1. **Digest** recomputed over inputs + bundle; any edit breaks it.
+2. **Every citation** opened firsthand in the repo (diff-role evidence
+   at the packet's head ref, ledger-role in the current tree); the
+   expected token must be on the cited line. All of them, no sample.
+3. **Consistency**: suppressed totals, boundary sums, risk score, and
+   summary recomputed from the bundle's own claims.
+4. **Re-run**: the check is re-executed from the embedded diff and
+   ledger; the reproduced flag set and proven/unproven counts must
+   match the packet's.
+
+Exit 0 = `PACKET HOLDS`. An editor who deletes a flag breaks the
+digest; an editor who re-seals still fails the re-run. A silence
+packet verifies the same way. `belong verify` also accepts a bare
+bundle and states what it cannot establish (no digest, no embedded
+inputs, no re-run). The packet embeds the ledger, so it is as large
+as the scan it was checked against — that size is the price of
+self-contained proof.
+
+Proof run (2026-12-16): invented-function packet verified end to end
+in a bubblewrap sandbox (digest ok, citations 1/1, re-run reproduces
+the flag, `PACKET HOLDS`, exit 0); the same packet with the flag
+deleted fails the digest (exit 1), and re-sealed after deletion it
+fails the re-run. A silence packet on a real shell-only commit diff
+held the same way (42 KB packet, ledger embedded). The pre-packet
+bundles above now fail verification honestly against the moved tree
+(citations no longer hit, boundary overflow unrecorded) instead of
+crashing `belong verify` with `KeyError: 'index'` as they did before
+the packet landed. Tests: 33/33 across scanner/checker/boundary/
+packet, in the sandbox as well as out of it.
 
 ## What it flags (mechanical only)
 
