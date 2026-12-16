@@ -1,17 +1,17 @@
 # belong — Day 1–2: repo scanner (run instructions + proof)
 
-Spec: `SPEC.md`. Public README: `README.md` (name **belong**, decided
-2026-12-11). Rule: **evidence, not opinions** — every emitted convention,
+Public README: `README.md`. Rule: **evidence, not opinions** — every emitted convention,
 utility, and idiom carries `file:line` citations. A claim with no citation
 is not emitted; a weak pattern is reported as "no dominant convention".
 
 ## Run
 
 ```bash
-./belong scan <repo-path> --out knowledge.json --md knowledge.md
+./belong scan <repo-path> --out knowledge.json --md knowledge.md [--packet packet.json]
 ./belong exists knowledge.json carrier_rows parse_all_logs
 ./belong verify knowledge.json <repo-path> --sample 80
-python3 -m unittest test_scanner -v
+./belong verify packet.json <repo-path>   # packet: digest + all citations + re-run
+python3 -m unittest test_scanner test_checker test_boundary test_packet -v
 ```
 
 Stdlib only (Python 3.12). `belong` is the CLI entry point; `scanner.py` is the implementation (same subcommands).
@@ -21,7 +21,10 @@ Stdlib only (Python 3.12). `belong` is the CLI entry point; `scanner.py` is the 
 Code ships with its own proof; the reviewer verifies the proof, not the
 code. Output schema `belong/proof-bundle/v1`: every emitted item is
 **claim → evidence → verdict** (file:line citations + ledger entries +
-verdict basis), re-runnable in seconds. JSON is the bundle; markdown
+verdict basis). Sealed with its inputs as a proof packet
+(`--packet`, see `CHECKER.md`), it is re-runnable by the reviewer:
+`belong verify` recomputes the digest, opens every citation, and
+re-executes from the embedded inputs. JSON is the bundle; markdown
 renders the same bundle. **Silence is scarcity:** candidates below the
 evidence bar are not emitted at all — no low-confidence section — only
 their count is reported, by gate. **History is the ledger:** each claim
