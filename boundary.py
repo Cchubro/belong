@@ -972,6 +972,7 @@ def analyze(files):
         "functions": functions,
         "proven_claims": proven,
         "unproven_claims": unproven,
+        "overflow_functions": len(overflow),
         "flags": flags,
         "must_confirm": must_confirm,
         "suppressed": {"count": sum(suppressed.values()),
