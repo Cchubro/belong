@@ -18,9 +18,16 @@ Code should ship with its own proof. The reviewer doesn't read the code;
 the reviewer verifies the proof attached to it — the way a node verifies a
 block's proof-of-work instead of trusting the miner.
 
-- **The proof bundle is the protocol.** Every check outputs
-  claim → evidence → verdict, re-runnable by anyone in seconds. Generation
-  is already free; verification has to approach free too, or the tax grows
+- **The proof packet is the protocol.** Every check can seal its
+  claim → evidence → verdict bundle together with the exact inputs
+  that produced it — the diff itself and the ledger it was checked
+  against — under a sha256 digest. The reviewer runs one command and
+  the packet re-derives itself: digest recomputed, every evidence
+  citation opened firsthand, counts and risk recomputed from the
+  claims, and the whole check re-executed from the embedded inputs
+  to confirm the verdicts reproduce. Edit a verdict and the digest
+  breaks; re-seal it and the re-run disagrees. Generation is already
+  free; verification has to approach free too, or the tax grows
   forever.
 - **Project history is the ledger.** How this project writes code is recorded
   in its history. New code inconsistent with the ledger is mechanically
@@ -58,6 +65,38 @@ your review queue. That number gets measured in public, starting with my
 own codebase — I run it on my own tools first, and every catch (and miss)
 is on the record.
 
+## Use
+
+Stdlib-only Python 3.12, read-only on your repo. From a checkout of
+this repo:
+
+```bash
+# Scan a repo into its ledger (conventions + symbol index, all cited)
+./belong scan <repo-path> --out knowledge.json --md knowledge.md
+
+# Check a diff against the ledger, sealed as a proof packet
+./belong check <repo-path> <diff-or-ref-range> --packet packet.json
+
+# Verify the packet: digest + every citation + consistency + re-run
+# from the embedded inputs. Exit 0 = the packet holds.
+./belong verify packet.json <repo-path>
+
+# Query the ledger directly
+./belong exists knowledge.json <symbol> [symbol...]
+
+# Tests
+python3 -m unittest test_scanner test_checker test_boundary test_packet -v
+```
+
+`diff-or-ref-range`: a `.diff`/`.patch` file, `-` (stdin), a git ref
+(that commit vs its parent), `A..B` / `A...B`, `WORKTREE`, or
+`STAGED`. `belong check` exits 0 on silence, 1 on proven flags.
+Without `--packet` it writes the bare bundle (`--out`/`--md`);
+`belong verify` accepts that too, and says plainly what a bare
+bundle cannot establish — no digest, no embedded inputs, so no
+tamper evidence and no re-run. Details: `SCANNER.md`, `CHECKER.md`,
+`BOUNDARY.md`.
+
 ## Status
 
 Building in public, starting 2026-12-11. CLI first.
@@ -66,6 +105,8 @@ Building in public, starting 2026-12-11. CLI first.
       queryable knowledge layer, every convention cited `file:line`
 - [x] Diff checker: convention violations + invented-function detection
 - [x] Boundary-test generation + runner, risk score, must-confirm output
+- [x] Proof packet: bundle + embedded diff/ledger, digest-sealed,
+      verified by re-running (`belong verify`)
 
 ## Why
 
