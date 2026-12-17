@@ -65,10 +65,25 @@ your review queue. That number gets measured in public, starting with my
 own codebase — I run it on my own tools first, and every catch (and miss)
 is on the record.
 
+## The packet test
+
+`belong` and [lie-detector](https://github.com/Cchubro/lie-detector) are
+one line of work, the packet test: belong checks the code belongs in
+this project, lie-detector checks the green check itself. Both seal
+their verdict in a packet a reviewer re-runs instead of trusting.
+
+## Install
+
+One path, no clone:
+
+```bash
+uvx --from git+https://github.com/Cchubro/belong belong --help
+```
+
 ## Use
 
 Stdlib-only Python 3.12, read-only on your repo. From a checkout of
-this repo:
+this repo (or swap `./belong` for the `uvx` line above):
 
 ```bash
 # Scan a repo into its ledger (conventions + symbol index, all cited)
