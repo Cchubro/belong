@@ -1,0 +1,4 @@
+#!/bin/sh
+# Mechanical public-text check over all tracked text files.
+# Enable once per clone: git config core.hooksPath .githooks
+exec python3 "$(git rev-parse --show-toplevel)/tools/check_public_text.py"
