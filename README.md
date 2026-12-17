@@ -1,5 +1,7 @@
 # belong
 
+> **Merged into [packet-test](https://github.com/Cchubro/packet-test)** — claim + sandbox + result sealed in one proof packet (`packet-test prove`). This repo stays as the record of the standalone claim leg; new work lands there.
+
 **Does this code belong in this project?**
 
 AI writes a week of code in a day now. The bottleneck moved: PRs got bigger,
