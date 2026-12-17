@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "belong"
+version = "0.3.0"
+description = "Does this code belong in this project? Evidence-based verification for AI-generated code."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+authors = [{ name = "Cc" }]
+keywords = ["ai-agents", "code-review", "verification", "proof-packet"]
+
+[project.scripts]
+belong = "scanner:main"
+
+[project.urls]
+Homepage = "https://github.com/Cchubro/belong"
+
+[tool.setuptools]
+py-modules = ["scanner", "checker", "boundary", "packet"]
